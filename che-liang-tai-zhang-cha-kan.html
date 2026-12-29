@@ -1,0 +1,964 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light" />
+<link rel="icon" href="data:," />
+<title>车辆台账查看</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root{
+    --navy:#12283f; --navy2:#1b3a5c; --ink:#17242f; --muted:#66788a;
+    --line:#dde5ec; --bg:#eef2f6; --card:#fff; --red:#c0392b; --amber:#b7791f;
+    --green:#1e7d4f; --chip:#fff;
+  }
+  body{ margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)); }
+  button,input,select{ font:inherit; min-height:2.25rem; }
+  .wrap{ max-width:860px; margin:0 auto; }
+
+  header{ background:linear-gradient(160deg,var(--navy2),var(--navy) 70%); color:#fff;
+    padding:22px 18px 18px; }
+  .title-row{ display:flex; align-items:flex-start; gap:12px; }
+  h1{ font-size:clamp(21px,5.6vw,30px); line-height:1.3; margin:0; font-weight:700; letter-spacing:.01em; }
+  .stamp{ flex:none; margin-top:4px; color:#ff9d8a; border:1.5px solid #ff9d8a; border-radius:6px;
+    padding:2px 10px; font-size:14px; font-weight:600; transform:rotate(-2deg); }
+  .form-code{ margin-top:8px; color:#9db4c9; font-size:13.5px; font-variant-numeric:tabular-nums; }
+  .stats{ margin-top:16px; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12);
+    border-radius:14px; display:grid; grid-template-columns:repeat(4,1fr); }
+  .stat{ padding:12px 6px 10px; text-align:center; }
+  .stat + .stat{ border-left:1px solid rgba(255,255,255,.14); }
+  .stat b{ font-size:clamp(19px,5.4vw,27px); font-variant-numeric:tabular-nums; font-weight:700; }
+  .stat b small{ font-size:13px; font-weight:500; color:#b9cbdd; margin-left:2px; }
+  .stat span{ display:block; margin-top:3px; font-size:12.5px; color:#9db4c9; }
+  .updated{ margin-top:13px; font-size:13.5px; color:#c3d4e5; }
+  .updated b{ color:#fff; font-variant-numeric:tabular-nums; }
+
+  main{ padding:14px 14px 28px; }
+  .search{ position:relative; }
+  .search svg{ position:absolute; left:13px; top:50%; transform:translateY(-50%); color:var(--muted); }
+  .search input{ width:100%; height:48px; border:1px solid var(--line); border-radius:12px;
+    background:var(--card); padding:0 40px 0 40px; font-size:16px; color:var(--ink); outline:none; }
+  .search input:focus{ border-color:var(--navy2); box-shadow:0 0 0 3px rgba(27,58,92,.15); }
+  .search .clear{ position:absolute; right:4px; top:50%; transform:translateY(-50%); width:38px; height:38px;
+    border:0; background:none; color:var(--muted); font-size:18px; cursor:pointer; display:none; }
+
+  .filters{ display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .plate-dd{ position:relative; }
+  .plate-btn{ height:42px; display:flex; align-items:center; gap:7px; border:1px solid var(--line);
+    border-radius:10px; background:var(--card); padding:0 13px; font-size:14.5px; cursor:pointer;
+    color:var(--ink); font-variant-numeric:tabular-nums; }
+  .plate-btn.on{ background:var(--navy); border-color:var(--navy); color:#fff; font-weight:600; }
+  .plate-caret{ font-size:12px; color:var(--muted); transition:transform .15s ease; }
+  .plate-btn.on .plate-caret{ color:#b9cbdd; }
+  .plate-dd.open .plate-caret{ transform:rotate(180deg); }
+  .plate-menu{ position:absolute; top:calc(100% + 6px); left:0; z-index:15; min-width:172px;
+    background:#fff; border:1px solid var(--line); border-radius:12px; padding:5px;
+    box-shadow:0 10px 28px rgba(18,40,63,.18); }
+  .plate-opt{ display:flex; align-items:center; justify-content:space-between; gap:16px; width:100%;
+    border:0; background:none; padding:10px 11px; border-radius:8px; font-size:15px; cursor:pointer;
+    color:var(--ink); text-align:left; min-height:42px; font-variant-numeric:tabular-nums; }
+  .plate-opt:active{ background:#f4f8fb; }
+  .plate-opt.sel{ font-weight:700; color:var(--navy); }
+  .plate-opt .tick{ color:var(--navy2); font-weight:700; visibility:hidden; }
+  .plate-opt.sel .tick{ visibility:visible; }
+  #dateMenu,#requesterMenu{ max-height:min(52dvh,340px); overflow-y:auto; }
+  .filters select{ height:42px; border:1px solid var(--line); border-radius:10px;
+    background:var(--card); padding:0 10px; font-size:14.5px; color:var(--ink); max-width:100%; }
+  .sort-btn{ margin-left:auto; height:42px; border:1px solid var(--line); border-radius:10px;
+    background:var(--card); padding:0 14px; font-size:14.5px; cursor:pointer; color:var(--ink); }
+  .count{ margin:14px 2px 10px; color:var(--muted); font-size:13.5px; }
+
+  .row{ display:flex; gap:12px; width:100%; text-align:left; background:var(--card);
+    border:1px solid var(--line); border-radius:14px; padding:13px 14px; margin-bottom:9px;
+    cursor:pointer; color:var(--ink); align-items:flex-start; }
+  .row:active{ background:#f4f8fb; }
+  .day{ flex:none; width:44px; text-align:center; border-right:1px dashed var(--line); padding-right:11px; }
+  .day b{ display:block; font-size:23px; line-height:1.15; font-variant-numeric:tabular-nums; }
+  .day span{ font-size:11.5px; color:var(--muted); }
+  .row-main{ flex:1; min-width:0; }
+  .row-top{ display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+  .plate{ background:var(--navy); color:#fff; border-radius:6px; padding:2px 8px;
+    font-size:14px; font-weight:700; letter-spacing:.04em; font-variant-numeric:tabular-nums; }
+  .plate.none{ background:#e4ebf1; color:var(--muted); font-weight:500; letter-spacing:0; }
+  .driver{ font-size:15.5px; font-weight:600; }
+  .badge{ margin-left:auto; flex:none; font-size:12px; font-weight:600; border:1.2px solid;
+    border-radius:6px; padding:1px 7px; }
+  .badge.done{ color:var(--green); border-color:#9fd3b8; background:#eef8f2; }
+  .badge.today{ color:#fff; border-color:var(--red); background:var(--red); }
+  .badge.soon{ color:var(--red); border-color:#eba99f; background:#fdf1ef; }
+  .badge.pending{ color:var(--amber); border-color:#e3c98f; background:#fbf6e9; }
+  .badge.empty{ color:var(--muted); border-color:var(--line); background:#f4f7fa; }
+  .dest{ margin-top:6px; font-size:14.5px; line-height:1.45; overflow-wrap:anywhere; }
+  .meta{ margin-top:5px; font-size:12.5px; color:var(--muted); line-height:1.5; overflow-wrap:anywhere; }
+  .meta .km{ color:var(--navy2); font-weight:600; font-variant-numeric:tabular-nums; }
+  .meta .sign{ color:var(--red); font-weight:700; }
+  .chev{ flex:none; align-self:center; color:#b3c2d1; font-size:19px; }
+  .row.is-empty{ opacity:.62; }
+  .none-found{ text-align:center; color:var(--muted); padding:44px 16px; font-size:15px; line-height:1.7; }
+  .none-found button{ margin-top:10px; border:1px solid var(--line); background:var(--card);
+    border-radius:10px; padding:8px 18px; cursor:pointer; color:var(--navy2); font-weight:600; }
+  footer{ text-align:center; color:var(--muted); font-size:12.5px; padding:6px 16px 20px; line-height:1.7; }
+
+  .mask{ position:fixed; inset:0; background:rgba(10,24,38,.52); display:none; z-index:20; }
+  .mask.open{ display:block; }
+  .sheet{ position:absolute; left:0; right:0; bottom:0; max-height:88dvh; overflow:auto;
+    background:#fff; border-radius:20px 20px 0 0; padding:10px 20px calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    max-width:860px; margin:0 auto; }
+  .grab{ width:44px; height:5px; border-radius:3px; background:#d3dee8; margin:4px auto 14px; }
+  .sheet h2{ font-size:19px; margin:0 34px 4px 0; line-height:1.4; }
+  .sheet .sub{ color:var(--muted); font-size:13px; margin-bottom:14px; font-variant-numeric:tabular-nums; }
+  .close{ position:absolute; top:14px; right:14px; width:38px; height:38px; border-radius:50%;
+    border:0; background:#eef2f6; color:var(--ink); font-size:17px; cursor:pointer; }
+  .kv{ display:grid; grid-template-columns:104px 1fr; gap:0; border-top:1px solid var(--line); }
+  .kv dt,.kv dd{ margin:0; padding:9px 0; border-bottom:1px solid var(--line); font-size:14.5px; line-height:1.5; }
+  .kv dt{ color:var(--muted); padding-right:10px; }
+  .kv dd{ overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+  .sect{ margin:18px 0 2px; font-size:14px; font-weight:700; color:var(--navy2); }
+
+  .tabs{ display:grid; grid-template-columns:repeat(3,1fr); gap:4px; background:#dfe8f0;
+    border-radius:12px; padding:4px; margin-bottom:14px; }
+  .tab{ border:0; background:transparent; border-radius:9px; padding:10px 4px;
+    font-size:15px; font-weight:600; color:var(--muted); cursor:pointer; min-height:44px; }
+  .tab.on{ background:var(--card); color:var(--navy); box-shadow:0 1px 4px rgba(18,40,63,.16); }
+  .trip-note{ color:var(--muted); font-size:13.5px; line-height:1.6; margin:2px 2px 12px; }
+  .trip-note b{ color:var(--navy2); font-variant-numeric:tabular-nums; }
+  .person{ background:var(--card); border:1px solid var(--line); border-radius:14px;
+    margin-bottom:9px; overflow:hidden; }
+  .person-head{ display:flex; align-items:center; gap:12px; width:100%; text-align:left;
+    background:none; border:0; padding:14px; cursor:pointer; color:var(--ink); }
+  .rank{ flex:none; width:30px; height:30px; border-radius:50%; background:#e4ebf1; color:var(--navy2);
+    display:flex; align-items:center; justify-content:center; font-weight:700; font-size:14.5px;
+    font-variant-numeric:tabular-nums; }
+  .person:first-of-type .rank{ background:var(--navy); color:#fff; }
+  .person-main{ flex:1; min-width:0; }
+  .person-name{ font-size:16.5px; font-weight:700; }
+  .bar{ height:6px; border-radius:3px; background:#e4ebf1; margin-top:7px; overflow:hidden; }
+  .bar i{ display:block; height:100%; border-radius:3px; background:var(--navy2); }
+  .trip-count{ flex:none; text-align:right; }
+  .trip-count b{ font-size:24px; font-variant-numeric:tabular-nums; color:var(--navy); }
+  .trip-count span{ font-size:13px; color:var(--muted); margin-left:2px; }
+  .person-head .chev{ transition:transform .18s ease; }
+  .person.open .person-head .chev{ transform:rotate(90deg); }
+  .trip-list{ display:none; border-top:1px dashed var(--line); padding:6px 14px 10px; }
+  .person.open .trip-list{ display:block; }
+  .trip-row{ display:flex; gap:11px; width:100%; text-align:left; background:none; border:0;
+    border-bottom:1px solid #edf2f6; padding:10px 2px; cursor:pointer; color:var(--ink); align-items:flex-start; }
+  .trip-row:last-child{ border-bottom:0; }
+  .trip-date{ flex:none; width:58px; color:var(--navy2); font-weight:700; font-size:14px;
+    font-variant-numeric:tabular-nums; padding-top:1px; }
+  .trip-main{ flex:1; min-width:0; }
+  .trip-dest{ font-size:14.5px; line-height:1.45; overflow-wrap:anywhere; }
+  .trip-meta{ margin-top:3px; font-size:12.5px; color:var(--muted); line-height:1.5;
+    font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  .trip-row .badge{ margin-left:0; }
+
+  .fuel-summary{ display:grid; grid-template-columns:repeat(2,1fr); gap:9px; margin-bottom:6px; }
+  .fuel-card{ background:var(--card); border:1px solid var(--line); border-radius:14px;
+    padding:13px 14px 11px; }
+  .fuel-card b{ font-size:23px; font-variant-numeric:tabular-nums; color:var(--navy); }
+  .fuel-card b small{ font-size:13px; font-weight:500; color:var(--muted); margin-left:2px; }
+  .fuel-card span{ display:block; margin-top:3px; font-size:12.5px; color:var(--muted); }
+  .fuel-h{ font-size:15px; font-weight:700; color:var(--navy2); margin:18px 2px 9px; }
+  .fuel-group{ background:var(--card); border:1px solid var(--line); border-radius:14px;
+    padding:4px 14px; }
+  .fuel-g-row{ display:flex; align-items:center; gap:12px; padding:11px 0;
+    border-bottom:1px solid #edf2f6; }
+  .fuel-g-row:last-child{ border-bottom:0; }
+  .fuel-g-main{ flex:1; min-width:0; }
+  .fuel-g-name{ font-size:15px; font-weight:600; overflow-wrap:anywhere;
+    font-variant-numeric:tabular-nums; }
+  .fuel-g-sub{ margin-top:3px; font-size:12.5px; color:var(--muted);
+    font-variant-numeric:tabular-nums; }
+  .fuel-g-val{ flex:none; text-align:right; }
+  .fuel-g-val b{ font-size:16.5px; font-variant-numeric:tabular-nums; color:var(--navy); }
+  .fuel-g-val span{ display:block; margin-top:2px; font-size:12.5px; color:var(--muted);
+    font-variant-numeric:tabular-nums; }
+  .fuel-detail{ background:var(--card); border:1px solid var(--line); border-radius:14px;
+    padding:4px 14px; }
+  .fuel-row{ display:flex; gap:11px; width:100%; text-align:left; background:none; border:0;
+    border-bottom:1px solid #edf2f6; padding:11px 2px; cursor:pointer; color:var(--ink);
+    align-items:flex-start; }
+  .fuel-row:last-child{ border-bottom:0; }
+  .fuel-row:active{ background:#f4f8fb; }
+  .fuel-row .trip-date{ width:66px; white-space:nowrap; }
+  .fuel-val{ flex:none; text-align:right; }
+  .fuel-val b{ font-size:15.5px; font-variant-numeric:tabular-nums; color:var(--navy); }
+  .fuel-val span{ display:block; margin-top:2px; font-size:12.5px; color:var(--muted);
+    font-variant-numeric:tabular-nums; }
+  .fuel-h-hint{ font-size:12.5px; font-weight:500; color:var(--muted); margin-left:6px; }
+  .balance-check{ display:block; margin-top:5px; font-size:12.5px; font-weight:600;
+    line-height:1.5; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  .balance-check.ok{ color:var(--green); }
+  .balance-check.bad{ color:var(--red); }
+  .mileage-check{ display:block; font-size:13.5px; font-weight:600; line-height:1.55;
+    font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  .mileage-check + .mileage-check{ margin-top:3px; }
+  .mileage-check.ok{ color:var(--green); }
+  .mileage-check.bad{ color:var(--red); }
+  .mileage-check.pending{ color:#8a5a12; }
+  .mileage-check .detail{ display:block; font-weight:400; color:var(--muted); }
+  .fuel-plate{ background:var(--card); border:1px solid var(--line); border-radius:14px;
+    margin-bottom:9px; overflow:hidden; }
+  .fuel-plate-head{ display:flex; align-items:center; gap:12px; width:100%; text-align:left;
+    background:none; border:0; padding:14px; cursor:pointer; color:var(--ink); }
+  .fuel-plate-head:active{ background:#f4f8fb; }
+  .fuel-plate-main{ flex:1; min-width:0; }
+  .fuel-plate-top{ display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+  .fuel-plate-sub{ margin-top:5px; font-size:12.5px; color:var(--muted);
+    font-variant-numeric:tabular-nums; }
+  .fuel-plate-val{ flex:none; text-align:right; }
+  .fuel-plate-val b{ font-size:17px; font-variant-numeric:tabular-nums; color:var(--navy); }
+  .fuel-plate-val span{ display:block; margin-top:2px; font-size:12.5px; color:var(--muted);
+    font-variant-numeric:tabular-nums; }
+  .fuel-plate-head .chev{ transition:transform .18s ease; }
+  .fuel-plate.open .fuel-plate-head .chev{ transform:rotate(90deg); }
+  .fuel-plate-list{ display:none; border-top:1px dashed var(--line); padding:4px 14px 8px; }
+  .fuel-plate.open .fuel-plate-list{ display:block; }
+  .fuel-plate-list .fuel-row{ padding-left:2px; padding-right:2px; }
+  @media (prefers-reduced-motion:reduce){ .person-head .chev,.plate-caret,.fuel-plate-head .chev{ transition:none; } }
+  @media (min-width:700px){
+    header{ padding:30px 26px 22px; } main{ padding:18px 18px 34px; }
+    .sheet{ bottom:24px; border-radius:20px; }
+    .fuel-summary{ grid-template-columns:repeat(4,1fr); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="title-row">
+      <h1>天津公司2026年12月<br>生产经营车辆使用记录台账</h1>
+      <span class="stamp">只读</span>
+    </div>
+    <div class="form-code">表单编码&nbsp; GM-02-04-01-S01</div>
+    <div class="stats" id="stats"></div>
+    <div class="updated">最后更新：<b>12月29日 08:32</b>　|　打开本页即为最新版，无需再翻群图片</div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="tabs" role="tablist" aria-label="查看方式">
+    <button class="tab on" id="tabLedger" role="tab" aria-selected="true">台账记录</button>
+    <button class="tab" id="tabFuel" role="tab" aria-selected="false">加油统计</button>
+    <button class="tab" id="tabTrip" role="tab" aria-selected="false">出差次数</button>
+  </div>
+  <div id="ledgerView">
+  <div class="search">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+    <input id="q" type="search" placeholder="搜车牌 / 驾驶人 / 目的地 / 单号" autocomplete="off">
+    <button class="clear" id="clearQ" aria-label="清除搜索">✕</button>
+  </div>
+  <div class="filters">
+    <div class="plate-dd" id="plateDd">
+      <button class="plate-btn" id="plateBtn" aria-haspopup="listbox" aria-expanded="false" aria-label="按车牌筛选">
+        <span id="plateLabel">全部车辆</span><span class="plate-caret">▾</span>
+      </button>
+      <div class="plate-menu" id="plateMenu" role="listbox" aria-label="选择车辆" hidden></div>
+    </div>
+    <select id="fDriver" aria-label="按驾驶人筛选"></select>
+    <select id="fDept" aria-label="按部门筛选"></select>
+    <div class="plate-dd" id="dateDd">
+      <button class="plate-btn" id="dateBtn" aria-haspopup="listbox" aria-expanded="false" aria-label="按用车日期筛选">
+        <span id="dateLabel">全部日期</span><span class="plate-caret">▾</span>
+      </button>
+      <div class="plate-menu" id="dateMenu" role="listbox" aria-label="选择日期" hidden></div>
+    </div>
+    <div class="plate-dd" id="requesterDd">
+      <button class="plate-btn" id="requesterBtn" aria-haspopup="listbox" aria-expanded="false" aria-label="按请车人筛选">
+        <span id="requesterLabel">全部请车人</span><span class="plate-caret">▾</span>
+      </button>
+      <div class="plate-menu" id="requesterMenu" role="listbox" aria-label="选择请车人" hidden></div>
+    </div>
+    <button class="sort-btn" id="sortBtn">⇅ 最新在前</button>
+  </div>
+  <div class="count" id="count"></div>
+  <div id="list"></div>
+  </div>
+  <section id="tripView" hidden aria-label="出差次数统计">
+    <p class="trip-note" id="tripNote"></p>
+    <div id="tripRanking"></div>
+  </section>
+  <section id="fuelView" hidden aria-label="加油统计">
+    <p class="trip-note" id="fuelNote"></p>
+    <div class="fuel-summary" id="fuelSummary"></div>
+    <h3 class="fuel-h">按车辆<span class="fuel-h-hint">点车牌号看这辆车的加油明细</span></h3>
+    <div id="fuelByPlate"></div>
+    <h3 class="fuel-h">按加油站</h3>
+    <div class="fuel-group" id="fuelByPlace"></div>
+    <h3 class="fuel-h">加油明细</h3>
+    <div class="fuel-detail" id="fuelList"></div>
+  </section>
+  <footer>本页为台账查看版，仅供查看，不能修改。<br>记录如有出入，以局域网正本台账为准。</footer>
+</main>
+
+<div class="mask" id="mask" role="dialog" aria-modal="true">
+  <div class="sheet" id="sheet"></div>
+</div>
+
+<script>
+"use strict";
+/* 数据源：2026-12-29 08:32（51行；0056乘车人补全为刘静思、韩宇瑄、袁荣、王若晨），字段顺序见 FIELDS */
+var FIELDS = ["seq","docNo","useDate","returnDate","requester","signConfirm","driver","plate",
+  "destination","reason","startMileage","endMileage","usedMileage","department","oaDate",
+  "recordDate","passengerCount","passengers","fuelType","fuelDate","fuelPlace","fuelLiters",
+  "fuelAmount","fuelCard","fuelSolo","note","fuelCardBalance"];
+/* fuelCardBalance 为加油小票上的卡片余额（元），没有小票余额的留空；不要记录完整卡号 */
+var REASON_LONG = "赴加油站及油库经营主体管理检查、安全巡检、物流巡查、业务开拓、项目开发工程建设等";
+var RAW = [
+[1,"YCSQ2026110061","2026-12-01","2026-12-01","王亮",null,"王重鹏","津HGV059","河北省沧州海兴一、二和南大港一、二，4座加油站",REASON_LONG,305415,305659,244,"零售开发部","2026-11-26","2026-12-01",2,"张金玉、王亮","加油","2026-12-01","南大港第一加油站",24.05,191.43,"是","否"],
+[2,"YCSQ2026110064","2026-12-01","2026-12-01","陈春欢",null,"杨军","京KQY270","天津市滨海新区日新道188号 滨海高新区管委会","外环外用车",37228,37370,142,"零售开发部","2026-11-30","2026-12-01",4,"王宏远、王硕元、张志彤、陈春欢","加油","2026-12-01","创新大道加油站",26.52,216.39,"是","否"],
+[3,"YCSQ2026120001","2026-12-02","2026-12-02","桂梅",null,"杨军","津HGV059","天津市滨海新区渤海石油管理局 日新道加油站 创新大道加油站","外环外用车",305659,305760,101,"零售开发部","2026-12-02","2026-12-02",3,"王硕元 周彦奉 桂梅",null,null,null,null,null,null,null],
+[4,"YCSQ2026120002","2026-12-02","2026-12-02","孟祥才",null,"李向楠","津D5F531","天津市滨海新区东沽加油站、中化租赁库",REASON_LONG,37172,37295,123,"质量健康安全环保部","2026-12-02","2026-12-02",5,"王健、李强、王文红、唐春林、孟祥才","加油","2026-12-02","东沽加油站",15.32,123.47,"是","否"],
+[5,"YCSQ2026120003","2026-12-03","2026-12-03","孟祥才",null,"杨军","津D5F531","河北省沧州市黄骅市南大港一二站、海兴县海兴一二站",REASON_LONG,37295,37542,247,"质量健康安全环保部","2026-12-02","2026-12-03",3,"王健、李强、佟笑瑶","加油","2026-12-03","南大港第一加油站",21.75,175.30,"是","否"],
+[6,"YCSQ2026120004","2026-12-03","2026-12-03","陈春欢",null,"郭亮","京KQY270","天津市滨海新区日新道加油站、华山道加油站，新北路新建站，渤海局",REASON_LONG,37370,37526,156,"零售开发部","2026-12-02","2026-12-03",4,"齐天世、王硕元、周彦奉、陈春欢","加油","2026-12-03","华山道加油站",10.64,85.74,"是","否"],
+[7,"YCSQ2026120005","2026-12-04","2026-12-04","孟祥才",null,"王重鹏","津HGV057","天津市河东区虎丘路加油站、耐火路加油站",REASON_LONG,350015,350063,48,"质量健康安全环保部","2026-12-04","2026-12-04",3,"李强、唐春林、王文红","加油","2026-12-04","耐火路加油站",23.50,180.01,"是","否"],
+[8,"YCSQ2026120006","2026-12-07","2026-12-07","孟祥才",null,"王重鹏","津D5F531","天津市河东区虎丘路加油站、耐火路加油站",REASON_LONG,37542,37567,25,"质量健康安全环保部","2026-12-04","2026-12-07",5,"刘卫华、张世伟、王健、李强、孟祥才","加油","2026-12-07","耐火路加油站",9.91,77.88,"是","否"],
+[9,"YCSQ2026120007","2026-12-08","2026-12-08","孟祥才",null,"李向楠","京KQY270","河北省沧州市黄骅市南大港一二站、环海物流公司",REASON_LONG,37526,37739,213,"质量健康安全环保部","2026-12-04","2026-12-08",5,"刘卫华、张世伟、王健、孟祥才、厐其仓","加油","2026-12-08","南大港第二加油站",15.96,131.81,"是","否"],
+[10,"YCSQ2026120008","2026-12-07","2026-12-07","宫建元",null,"杨军","津HGV057","天津市宝坻区中海油宝坻客运站加油站、宝坻区行政审批中心","机要通信及执纪用车",350063,350238,175,"零售开发部","2026-12-07","2026-12-07",1,"宫建元",null,null,null,null,null,null,null],
+[11,"YCSQ2026120010","2026-12-08","2026-12-08","王亮",null,"王重鹏","津HGV059","天津市滨海新区东沽、睦宁、华山道等5座加油站",REASON_LONG,305760,305910,150,"零售开发部","2026-12-07","2026-12-08",3,"张金玉、王亮、刘艾宁","加油","2026-12-08","创新大道加油站",25.10,197.28,"是","否"],
+[12,"YCSQ2026120011","2026-12-08","2026-12-08","钟蕾",null,"杨军","津HGV057","天津市滨海高新区华苑行政审批中心","机要通信及执纪用车",350238,350277,39,"综合管理部","2026-12-08","2026-12-08",1,"钟蕾",null,null,null,null,null,null,null],
+[13,"YCSQ2026120013","2026-12-10","2026-12-10","李强",null,"杨军","津HGV059","天津市滨海高新区应急管理局","外环外用车",305910,306010,100,"质量健康安全环保部","2026-12-09","2026-12-10",2,"王健、李强",null,null,null,null,null,null,null],
+[14,"YCSQ2026120014","2026-12-11","2026-12-11","王亮",null,"郭亮","津D5F531","天津市东丽五金城、西青赛达大道加油站、宝坻加油站",REASON_LONG,37567,37786,219,"零售开发部","2026-12-11","2026-12-11",3,"张金玉、王亮、刘艾宁","加油","2026-12-11","东丽五金城加油站",20.64,162.24,"是","否"],
+[15,"YCSQ2026120015","2026-12-17","2026-12-17","袁荣",null,"李向楠","京KQY270","天津西站、天津站、天津梅江中心皇冠假日酒店","商务接待用车",37859,37913,54,"党建组织部","2026-12-11","2026-12-17",5,"周振华，张悦，胡瑜芝，张谦，温绿平",null,null,null,null,null,null,null],
+[16,"YCSQ2026120016","2026-12-14","2026-12-14","陈春欢",null,"杨军","津D5F531","天津市滨海新区海洋科技园新北路与宝湾道交口","外环外用车",37812,37950,138,"零售开发部","2026-12-11","2026-12-14",4,"王硕元、陈春欢、李振宇、刘肇洋",null,null,null,null,null,null,null],
+[17,"YCSQ2026120017","2026-12-15","2026-12-15","陈春欢",null,"李向楠","京KQY270","天津市滨海新区海洋科技园新北路与宝湾道交口","外环外用车",37739,37859,120,"零售开发部","2026-12-11","2026-12-15",4,"王硕元、陈春欢、李振宇、刘肇洋",null,null,null,null,null,null,null],
+[18,"YCSQ2026120018","2026-12-14","2026-12-14","钟蕾",null,"郭亮","津D5F531","天津市西青区高新区华苑行政审批中心","机要通信及执纪用车",37786,37812,26,"综合管理部","2026-12-14","2026-12-14",1,"钟蕾",null,null,null,null,null,null,null],
+[19,"YCSQ2026120019","2026-12-14","2026-12-14","李倩雯",null,"王重鹏","津HGV059","河北省沧州市孟村东、西加油站",REASON_LONG,306010,306330,320,"计划财务部","2026-12-14","2026-12-14",2,"刘艾宁、王晶莹","加油","2026-12-14","孟村东站",25.29,201.30,"是","否"],
+[20,"YCSQ2026120020","2026-12-15","2026-12-15","李倩雯",null,"杨军","津HGV059","天津市东丽五金城，宝坻加油站",REASON_LONG,306330,306513,183,"计划财务部","2026-12-15","2026-12-15",2,"刘艾宁、王晶莹","加油","2026-12-15","东丽五金城加油站",25.82,202.95,"是","否"],
+[21,"YCSQ2026120021","2026-12-16","2026-12-16","李倩雯",null,"王重鹏","津D5F531","天津市滨海新区创新大道、东沽、睦宁路加油站",REASON_LONG,37950,38102,152,"计划财务部","2026-12-15","2026-12-16",2,"吴琳、李宁","加油","2026-12-16","华山道加油站",31.79,243.51,"是","否"],
+[22,"YCSQ2026120023","2026-12-15","2026-12-15","韩彦朋",null,"王重鹏","津HGV057","天津市西青区大寺镇大众4S店","应急处理用车",350277,350301,24,"综合管理部","2026-12-15","2026-12-15",1,"王重鹏",null,null,null,null,null,null,null],
+[23,"YCSQ2026120024","2026-12-17","2026-12-17","陈春欢",null,"杨军","津HGV057","河北省沧州市解放西路信合大厦","外环外用车",350301,350539,238,"零售开发部","2026-12-16","2026-12-17",2,"王宏远、陈春欢",null,null,null,null,null,null,null],
+[24,"YCSQ2026120025","2026-12-16","2026-12-16","韩彦朋",null,"李向楠","津HGV059","天津市西青区大寺镇大众4S店","应急处理用车",306513,306538,25,"综合管理部","2026-12-16","2026-12-16",1,"李向楠",null,null,null,null,null,null,null],
+[25,"YCSQ2026120026","2026-12-17","2026-12-17","韩彦朋",null,"郭亮","津D5F531","天津站、虎丘路加油站","商务接待用车",38102,38169,67,"综合管理部","2026-12-17","2026-12-17",3,"许加海、陈相宁、何桥",null,null,null,null,null,null,null],
+[26,"YCSQ2026120027","2026-12-18","2026-12-18","王树春",null,"王重鹏","津HGV057","天津市滨海新区汇荣油库",REASON_LONG,350539,350669,130,"计划财务部","2026-12-17","2026-12-18",2,"张爱彬，王晶莹","加油","2026-12-18","东沽加油站",66.46,509.08,"是","否"],
+[27,"YCSQ2026120028","2026-12-18","2026-12-18","韩彦朋",null,"郭亮","津D5F531","天津市滨海新区渤海管理局","外环外用车",38169,38282,113,"综合管理部","2026-12-17","2026-12-18",3,"许加海、李松林、陈相宁","加油","2026-12-18","华山道加油站",21.99,177.20,"是","否"],
+[28,"YCSQ2026120029","2026-12-18","2026-12-18","袁荣",null,"李向楠","京KQY270","天津市东丽区滨海国际机场","商务接待用车",37954,38005,51,"党建组织部","2026-12-17","2026-12-18",1,"温绿平",null,null,null,null,null,null,null],
+[29,"YCSQ2026120030","2026-12-17","2026-12-17","韩彦朋",null,"王重鹏","津HGV059","天津市河东区虎丘路加油站",REASON_LONG,306538,306557,19,"综合管理部","2026-12-17","2026-12-17",1,"王硕元",null,null,null,null,null,null,null],
+[30,"YCSQ2026120031","2026-12-17","2026-12-17","韩彦朋",null,"李向楠","京KQY270","天津站","商务接待用车",37913,37954,41,"综合管理部","2026-12-17","2026-12-17",1,"李松林","加油","2026-12-17","耐火路加油站",30,241.80,"是","否"],
+[31,"YCSQ2026120033","2026-12-22","2026-12-22","佟笑瑶","改车牌","李向楠","津HGV059","河北省沧州市黄骅市黄骅四、五、六加油站",REASON_LONG,306746,306979,233,"质量健康安全环保部","2026-12-18","2026-12-22",2,"李强、孟祥才","加油","2026-12-22","黄骅第五加油站",31.92,254.04,"是","否"],
+[32,"YCSQ2026120035","2026-12-21","2026-12-21","钟蕾",null,"李向楠","津HGV057","天津市滨海高新区华苑行政审批中心","机要通信及执纪用车",350669,350696,27,"综合管理部","2026-12-21","2026-12-21",1,"钟蕾",null,null,null,null,null,null,null],
+[33,"YCSQ2026120036","2026-12-21","2026-12-21","温峥",null,"王重鹏","津HGV059","河北省黄骅市","外环外用车",306557,306746,189,"综合管理部","2026-12-21","2026-12-21",1,"温峥",null,null,null,null,null,null,null],
+[34,"YCSQ2026120037","2026-12-21","2026-12-21","韩彦朋",null,"郭亮","津D5F531","北京市东城区朝阳门中国海油集团公司","外环外用车",38282,38575,293,"综合管理部","2026-12-21","2026-12-21",2,"齐天世、何桥",null,null,null,null,null,null,null],
+[35,"YCSQ2026120038","2026-12-22","2026-12-22","庞其仓",null,"杨军","津HGV057","河北省黄骅市红旗大街","外环外用车",350720,350962,242,"物流业务部","2026-12-21","2026-12-21",4,"刘冬、李颜、武小宇、庞其仓",null,null,null,null,null,null,null],
+[36,"YCSQ2026120039","2026-12-24","2026-12-24","张爱彬",null,"李向楠","津HGV059","天津市滨海新区中化油库、汇荣油库",REASON_LONG,307210,307334,124,"物流业务部","2026-12-23","2026-12-24",3,"张爱彬、李沨洲、李婧颐",null,null,null,null,null,null,null,"赴油库进行第四季度联合盘点"],
+[37,"YCSQ2026120040","2026-12-22","2026-12-22","韩彦朋",null,"郭亮","京KQY270","天津市红桥区人民政府，河西区国鑫大厦","商务接待用车",38005,38055,50,"综合管理部","2026-12-21","2026-12-22",4,"齐天世、王宏远、何桥、王硕元",null,null,null,null,null,null,null],
+[38,"YCSQ2026120042","2026-12-22","2026-12-22","王亮",null,"王重鹏","津HGV057","天津市河东区虎丘路和耐火路加油站",REASON_LONG,350696,350720,24,"零售开发部","2026-12-22","2026-12-22",2,"张金玉、王亮",null,null,null,null,null,null,null],
+[39,"YCSQ2026120041","2026-12-23","2026-12-23","董路通","可能增加目的地，齐总批晚了","杨军","津D5F531","河北省黄骅市黄骅五站、黄骅六站、黄骅4站",REASON_LONG,38575,38811,236,"零售开发部","2026-12-23","2026-12-23",5,"王硕元、桂梅、董路通、张金玉、梁炳璘","加油","2026-12-23","黄骅第四加油站",48.12,363.75,"是","否",null,4325.93],
+[40,"YCSQ2026120043","2026-12-23","2026-12-23","韩宇瑄",null,"郭亮","津HGV059","天津市滨海新区渤海局大厦A座","外环外用车",306979,307077,98,"党建组织部","2026-12-22","2026-12-23",1,"刘静思",null,null,null,null,null,null,null],
+[41,"YCSQ2026120044","2026-12-23","2026-12-23","孟祥才",null,"王重鹏","津HGV059","天津市滨海新区华山道加油站、东沽加油站",REASON_LONG,307077,307210,133,"质量健康安全环保部","2026-12-23","2026-12-23",2,"王健、孟祥才","加油","2026-12-23","华山道加油站",19.52,155.37,"是","否",null,6921.93],
+[42,"YCSQ2026120045","2026-12-24","2026-12-24","周彦奉",null,"王重鹏","津HGV057","河北省沧州市合资公司沧州区域办公区",REASON_LONG,350962,351199,237,"零售开发部","2026-12-24","2026-12-24",1,"周彦奉",null,null,null,null,null,null,null,null],
+[43,"YCSQ2026120046","2026-12-25","2026-12-25","郭璟漪",null,"王重鹏","津HGV057","天津市宝坻区钰华街道津围公路与南城东路交角处",REASON_LONG,351199,351376,177,"零售开发部","2026-12-24","2026-12-25",2,"郭璟漪、桂梅","加油","2026-12-25","耐火路加油站",69.62,517.27,"是","否",null,3040.06],
+[44,"YCSQ2026120047","2026-12-25","2026-12-25","王亮",null,"李向楠","津D5F531","河北省沧州市孟村东、西、肃宁尚村3座加油站",REASON_LONG,38811,39286,475,"零售开发部","2026-12-24","2026-12-25",2,"张金玉、王亮","加油","2026-12-25","肃宁尚村加油站",35.31,258.83,"是","否",null,4067.10],
+[45,"YCSQ2026120048","2026-12-28","2026-12-28","郭璟漪",null,"杨军","津HGV057","天津市滨海高新区塘沽海洋科技园华山道2567号；日新道加油站",REASON_LONG,351376,351500,124,"零售开发部","2026-12-24","2026-12-28",2,"郭璟漪、桂梅","加油","2026-12-28","华山道加油站",29.47,218.95,"是","否",null,2821.11],
+[46,"YCSQ2026120049","2026-12-25","2026-12-25","钟蕾",null,"杨军","京KQY270","滨海高新区行政服务中心（环外）","外环外用车",38055,38123,68,"综合管理部","2026-12-24","2026-12-25",3,"齐天世、何桥、钟蕾",null,null,null,null,null,null,null],
+[47,"YCSQ2026120053","2026-12-28","2026-12-28","梁炳璘",null,"李向楠","津D5F531","河北省沧州市中海交发、黄骅五、六站等",REASON_LONG,39286,39519,233,"零售开发部","2026-12-28","2026-12-28",2,"周彦奉、梁炳璘",null,null,null,null,null,null,null,"8:30出发"],
+[48,"YCSQ2026120050","2026-12-29","2026-12-29","郭璟漪",null,"郭亮","津HGV057","天津市滨海高新区渤龙湖科技园日新道与高新八路交口；天津市滨海高新区滨海科技园创新大道95号",REASON_LONG,351500,null,null,"零售开发部","2026-12-28","2026-12-29",2,"郭璟漪、桂梅",null,null,null,null,null,null,null,null,null],
+[49,"YCSQ2026120052","2026-12-29","2026-12-29","宫健元",null,"王重鹏","津HGV059","天津市滨海新区日新道188号、天津市东丽区工行空港经济区支行","机要通信及执纪用车",307334,null,null,"零售开发部","2026-12-28","2026-12-29",1,"宫健元",null,null,null,null,null,null,null,null,null],
+[50,"YCSQ2026120055","2026-12-28","2026-12-28","温峥",null,"王重鹏","京KQY270","黄骅市","外环外用车",38123,38307,184,"综合管理部","2026-12-28","2026-12-28",1,"温峥","加油","2026-12-28",null,34.81,279.52,"是","否",null,5282.45],
+[51,"YCSQ2026120056","2026-12-30","2026-12-30","韩宇瑄",null,"杨军","津HGV057","河北省沧州市海兴加油站","外环外用车",null,null,null,"党建组织部","2026-12-28","2026-12-30",4,"刘静思、韩宇瑄、袁荣、王若晨",null,null,null,null,null,null,null,null,null]
+];
+var ROWS = RAW.map(function(a){ var o={}; FIELDS.forEach(function(f,i){ o[f]=a[i]; }); return o; });
+
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function fmt(n){ return n==null ? "—" : Number(n).toLocaleString("zh-CN"); }
+function isEmpty(r){ return !r.destination && !r.driver && !r.plate && !r.requester; }
+/* 状态以北京时间当天为准 */
+function todayBJ(){
+  try{ return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()); }
+  catch(e){ var d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+}
+var TODAY = todayBJ();
+/* 没填用车日期的行（如尾号0039只有还车日期）按还车日期定位，避免沉到列表底部找不到 */
+function effDate(r){ return r.useDate || r.returnDate || null; }
+/* 搜索归一化：全角转半角、去空格，输００３９也能查到 */
+function norm(s){
+  return String(s==null?"":s)
+    .replace(/[！-～]/g,function(c){ return String.fromCharCode(c.charCodeAt(0)-0xFEE0); })
+    .replace(/　/g," ").replace(/\s+/g,"").toLowerCase();
+}
+function status(r){
+  if(isEmpty(r)) return ["待填写","empty"];
+  if(r.endMileage!=null) return ["已记录","done"];
+  var ed=effDate(r);
+  if(ed && ed>TODAY) return ["待出行","soon"];
+  if(ed===TODAY) return ["今日用车","today"];
+  return ["待补里程","pending"];
+}
+
+/* 顶部汇总 */
+(function(){
+  var recorded = ROWS.filter(function(r){ return !!r.useDate; }).length;
+  var km = ROWS.reduce(function(s,r){ return s+(r.usedMileage||0); },0);
+  var plates = {}; ROWS.forEach(function(r){ if(r.plate) plates[r.plate]=1; });
+  var liters = ROWS.reduce(function(s,r){ return s+(r.fuelLiters||0); },0);
+  document.getElementById("stats").innerHTML =
+    '<div class="stat"><b>'+recorded+'<small>条</small></b><span>已记录</span></div>'+
+    '<div class="stat"><b>'+fmt(km)+'<small>km</small></b><span>总里程</span></div>'+
+    '<div class="stat"><b>'+Object.keys(plates).length+'<small>辆</small></b><span>在用车辆</span></div>'+
+    '<div class="stat"><b>'+liters.toFixed(1)+'<small>L</small></b><span>加油合计</span></div>';
+})();
+
+var state = { q:"", plate:"", driver:"", dept:"", date:"", requester:"", newest:true };
+function uniq(key){
+  var seen={}, out=[];
+  ROWS.forEach(function(r){ if(r[key] && !seen[r[key]]){ seen[r[key]]=1; out.push(r[key]); } });
+  return out;
+}
+/* 车牌下拉：收进「全部车辆」按钮，选哪块只看哪块，按钮上显示当前选择 */
+var plateDd=document.getElementById("plateDd"), plateBtn=document.getElementById("plateBtn"),
+    plateMenu=document.getElementById("plateMenu"), plateLabel=document.getElementById("plateLabel");
+function updatePlateUI(){
+  plateLabel.textContent = state.plate || "全部车辆";
+  plateBtn.classList.toggle("on", !!state.plate);
+  plateMenu.querySelectorAll("[data-plate]").forEach(function(o){
+    var sel = o.getAttribute("data-plate")===state.plate;
+    o.classList.toggle("sel", sel);
+    o.setAttribute("aria-selected", sel ? "true" : "false");
+  });
+}
+function closePlateMenu(){
+  plateMenu.hidden = true;
+  plateDd.classList.remove("open");
+  plateBtn.setAttribute("aria-expanded","false");
+}
+/* 日期下拉：与「全部车辆」同一样式，未选时显示「全部日期」，选了显示该日期 */
+var dateDd=document.getElementById("dateDd"), dateBtn=document.getElementById("dateBtn"),
+    dateMenu=document.getElementById("dateMenu"), dateLabel=document.getElementById("dateLabel");
+function dateText(d){ return Number(d.slice(5,7))+"月"+Number(d.slice(8,10))+"日"; }
+function updateDateUI(){
+  dateLabel.textContent = state.date ? dateText(state.date) : "全部日期";
+  dateBtn.classList.toggle("on", !!state.date);
+  dateMenu.querySelectorAll("[data-date]").forEach(function(o){
+    var sel = o.getAttribute("data-date")===state.date;
+    o.classList.toggle("sel", sel);
+    o.setAttribute("aria-selected", sel ? "true" : "false");
+  });
+}
+function closeDateMenu(){
+  dateMenu.hidden = true;
+  dateDd.classList.remove("open");
+  dateBtn.setAttribute("aria-expanded","false");
+}
+/* 请车人下拉：与「全部车辆」「全部日期」同一样式，未选时显示「全部请车人」，选了显示该人名 */
+var requesterDd=document.getElementById("requesterDd"), requesterBtn=document.getElementById("requesterBtn"),
+    requesterMenu=document.getElementById("requesterMenu"), requesterLabel=document.getElementById("requesterLabel");
+function updateRequesterUI(){
+  requesterLabel.textContent = state.requester || "全部请车人";
+  requesterBtn.classList.toggle("on", !!state.requester);
+  requesterMenu.querySelectorAll("[data-requester]").forEach(function(o){
+    var sel = o.getAttribute("data-requester")===state.requester;
+    o.classList.toggle("sel", sel);
+    o.setAttribute("aria-selected", sel ? "true" : "false");
+  });
+}
+function closeRequesterMenu(){
+  requesterMenu.hidden = true;
+  requesterDd.classList.remove("open");
+  requesterBtn.setAttribute("aria-expanded","false");
+}
+(function(){
+  var plates = uniq("plate").sort();
+  plateMenu.innerHTML = [""].concat(plates).map(function(p){
+    return '<button class="plate-opt" role="option" aria-selected="false" data-plate="'+esc(p)+'">'+
+      '<span>'+esc(p||"全部车辆")+'</span><span class="tick">✓</span></button>';
+  }).join("");
+  plateBtn.addEventListener("click",function(){
+    var open = plateMenu.hidden;
+    plateMenu.hidden = !open;
+    plateDd.classList.toggle("open", open);
+    plateBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  plateMenu.addEventListener("click",function(e){
+    var b = e.target.closest("[data-plate]"); if(!b) return;
+    state.plate = b.getAttribute("data-plate");
+    updatePlateUI();
+    closePlateMenu();
+    render();
+  });
+  var dates = [];
+  ROWS.forEach(function(r){ var d=effDate(r); if(d && dates.indexOf(d)<0) dates.push(d); });
+  dates.sort().reverse();
+  dateMenu.innerHTML = [""].concat(dates).map(function(d){
+    return '<button class="plate-opt" role="option" aria-selected="false" data-date="'+esc(d)+'">'+
+      '<span>'+esc(d ? dateText(d) : "全部日期")+'</span><span class="tick">✓</span></button>';
+  }).join("");
+  dateBtn.addEventListener("click",function(){
+    var open = dateMenu.hidden;
+    dateMenu.hidden = !open;
+    dateDd.classList.toggle("open", open);
+    dateBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  dateMenu.addEventListener("click",function(e){
+    var b = e.target.closest("[data-date]"); if(!b) return;
+    state.date = b.getAttribute("data-date");
+    updateDateUI();
+    closeDateMenu();
+    render();
+  });
+  var reqCounts={};
+  ROWS.forEach(function(r){ if(r.requester) reqCounts[r.requester]=(reqCounts[r.requester]||0)+1; });
+  var requesters = Object.keys(reqCounts).sort(function(a,b){
+    return reqCounts[b]-reqCounts[a] || a.localeCompare(b,"zh-CN");
+  });
+  requesterMenu.innerHTML = [""].concat(requesters).map(function(name){
+    return '<button class="plate-opt" role="option" aria-selected="false" data-requester="'+esc(name)+'">'+
+      '<span>'+esc(name||"全部请车人")+'</span><span class="tick">✓</span></button>';
+  }).join("");
+  requesterBtn.addEventListener("click",function(){
+    var open = requesterMenu.hidden;
+    requesterMenu.hidden = !open;
+    requesterDd.classList.toggle("open", open);
+    requesterBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  requesterMenu.addEventListener("click",function(e){
+    var b = e.target.closest("[data-requester]"); if(!b) return;
+    state.requester = b.getAttribute("data-requester");
+    updateRequesterUI();
+    closeRequesterMenu();
+    render();
+  });
+  document.addEventListener("click",function(e){
+    if(!plateMenu.hidden && !plateDd.contains(e.target)) closePlateMenu();
+    if(!dateMenu.hidden && !dateDd.contains(e.target)) closeDateMenu();
+    if(!requesterMenu.hidden && !requesterDd.contains(e.target)) closeRequesterMenu();
+  });
+  document.addEventListener("keydown",function(e){
+    if(e.key==="Escape"){ closePlateMenu(); closeDateMenu(); closeRequesterMenu(); }
+  });
+  updatePlateUI();
+  updateDateUI();
+  updateRequesterUI();
+  function fill(id,label,vals){
+    document.getElementById(id).innerHTML = '<option value="">'+label+'</option>' +
+      vals.map(function(v){ return '<option value="'+esc(v)+'">'+esc(v)+'</option>'; }).join("");
+  }
+  fill("fDriver","全部驾驶人",uniq("driver"));
+  fill("fDept","全部部门",uniq("department"));
+})();
+
+var qEl=document.getElementById("q"), clearEl=document.getElementById("clearQ");
+qEl.addEventListener("input",function(){
+  state.q=qEl.value.trim(); clearEl.style.display=state.q?"block":"none"; render();
+});
+clearEl.addEventListener("click",function(){ qEl.value=""; state.q=""; clearEl.style.display="none"; render(); qEl.focus(); });
+document.getElementById("fDriver").addEventListener("change",function(){ state.driver=this.value; render(); });
+document.getElementById("fDept").addEventListener("change",function(){ state.dept=this.value; render(); });
+document.getElementById("sortBtn").addEventListener("click",function(){
+  state.newest=!state.newest;
+  this.textContent = state.newest ? "⇅ 最新在前" : "⇅ 最早在前";
+  render();
+});
+
+function matches(r){
+  if(state.plate && r.plate!==state.plate) return false;
+  if(state.driver && r.driver!==state.driver) return false;
+  if(state.dept && r.department!==state.dept) return false;
+  if(state.date && effDate(r)!==state.date) return false;
+  if(state.requester && r.requester!==state.requester) return false;
+  if(state.q){
+    var hay=norm([r.plate,r.driver,r.destination,r.docNo,r.requester,r.signConfirm,r.department,r.reason,r.passengers,r.note,r.seq]
+      .filter(function(v){ return v!=null && v!==""; }).join(" "));
+    if(hay.indexOf(norm(state.q))<0) return false;
+  }
+  return true;
+}
+function sortRows(rows){
+  var dir = state.newest ? -1 : 1;
+  return rows.slice().sort(function(a,b){
+    var da=effDate(a)||"", db=effDate(b)||"";
+    if(!da && !db){
+      var ea=isEmpty(a)?1:0, eb=isEmpty(b)?1:0;
+      if(ea!==eb) return ea-eb; /* 有内容但无日期的行排在空行前 */
+      return a.seq-b.seq;
+    }
+    if(!da) return 1; if(!db) return -1;           /* 无日期永远靠后 */
+    if(da!==db) return dir*(da<db?-1:1);
+    return dir*(a.seq-b.seq);
+  });
+}
+function render(){
+  var rows = sortRows(ROWS.filter(matches));
+  document.getElementById("count").textContent =
+    "共 "+rows.length+" 行"+(rows.length!==ROWS.length ? "（台账共 "+ROWS.length+" 行）" : "")+" · 点任意一行看详情";
+  var list=document.getElementById("list");
+  if(!rows.length){
+    list.innerHTML='<div class="none-found">没有符合条件的记录。<br><button id="resetBtn">清除全部筛选</button></div>';
+    document.getElementById("resetBtn").addEventListener("click",resetAll);
+    return;
+  }
+  list.innerHTML = rows.map(function(r){
+    var st=status(r), empty=isEmpty(r);
+    var ed = effDate(r);
+    var day = ed ? Number(ed.slice(8,10)) : "—";
+    var mon = ed ? Number(ed.slice(5,7))+"月" : "未定";
+    var meta=[];
+    if(r.signConfirm) meta.push('<span class="sign">'+esc(r.signConfirm)+'</span>');
+    if(r.requester) meta.push("请车人 "+esc(r.requester));
+    if(!r.useDate && r.returnDate)
+      meta.push("用车日期未填 · 还车 "+Number(r.returnDate.slice(5,7))+"月"+Number(r.returnDate.slice(8,10))+"日");
+    if(r.usedMileage) meta.push('<span class="km">'+fmt(r.usedMileage)+' km</span>');
+    if(r.fuelLiters) meta.push("加油 "+r.fuelLiters+" L");
+    if(r.docNo) meta.push("单号 "+esc(r.docNo));
+    return '<button class="row'+(empty?" is-empty":"")+'" data-seq="'+r.seq+'">'+
+      '<span class="day"><b>'+day+'</b><span>'+mon+'</span></span>'+
+      '<span class="row-main">'+
+        '<span class="row-top">'+
+          (r.plate ? '<span class="plate">'+esc(r.plate)+'</span>' : '<span class="plate none">车牌未定</span>')+
+          '<span class="driver">'+esc(r.driver||"驾驶人未定")+'</span>'+
+          '<span class="badge '+st[1]+'">'+st[0]+'</span>'+
+        '</span>'+
+        '<span class="dest" style="display:block">'+esc(r.destination||"（待填写）")+'</span>'+
+        '<span class="meta" style="display:block">'+meta.join(" · ")+'</span>'+
+      '</span><span class="chev">›</span></button>';
+  }).join("");
+}
+function resetAll(){
+  state={q:"",plate:"",driver:"",dept:"",date:"",requester:"",newest:state.newest};
+  qEl.value=""; clearEl.style.display="none";
+  document.getElementById("fDriver").value="";
+  document.getElementById("fDept").value="";
+  updatePlateUI(); closePlateMenu();
+  updateDateUI(); closeDateMenu();
+  updateRequesterUI(); closeRequesterMenu();
+  render();
+}
+
+/* 详情弹层 */
+var mask=document.getElementById("mask"), sheet=document.getElementById("sheet");
+function kv(label,val){ return "<dt>"+label+"</dt><dd>"+(val==null||val===""?"—":esc(val))+"</dd>"; }
+function kvHtml(label,html){ return "<dt>"+label+"</dt><dd>"+html+"</dd>"; }
+/* 里程链验算：同一辆车按用车日期（没填用还车日期）、起始里程排序，
+   上一趟终止里程应等于本趟起始里程，本趟终止里程应等于下一趟起始里程。
+   起始终止还没填的待出行/待补记录只显示待核，不误报断档或重叠。 */
+function mileageCheckHtml(r){
+  function line(cls,text){ return '<span class="mileage-check '+cls+'">'+text+"</span>"; }
+  if(!r.plate) return line("pending","里程待核 · 车牌未定，定车后再与上一趟、下一趟核对");
+  var chain = ROWS.filter(function(x){ return x.plate===r.plate; }).sort(function(a,b){
+    var da=effDate(a)||"9999-12-31", db=effDate(b)||"9999-12-31";
+    if(da!==db) return da<db?-1:1;
+    var sa=a.startMileage==null?Infinity:a.startMileage;
+    var sb=b.startMileage==null?Infinity:b.startMileage;
+    if(sa!==sb) return sa-sb;
+    return a.seq-b.seq;
+  });
+  var i = chain.indexOf(r), prev = chain[i-1]||null, next = chain[i+1]||null;
+  if(r.startMileage==null && r.endMileage==null){
+    return line("pending","里程待核 · 起始、终止里程未填，填了再核对"+
+      (prev && prev.endMileage!=null ? "（上一趟终止 "+fmt(prev.endMileage)+" km）" : ""));
+  }
+  var checks = []; /* {state:"ok"|"bad"|"pending", text} */
+  if(prev){
+    if(r.startMileage==null){
+      checks.push({state:"pending",text:"起始里程未填，暂不能与上一趟核对"+
+        (prev.endMileage!=null ? "（上一趟终止 "+fmt(prev.endMileage)+" km）" : "")});
+    } else if(prev.endMileage==null){
+      checks.push({state:"pending",text:"上一趟终止里程未填，暂不能核对本趟起始 "+fmt(r.startMileage)+" km"});
+    } else if(prev.endMileage===r.startMileage){
+      checks.push({state:"ok",text:"上一趟终止 "+fmt(prev.endMileage)+" km = 本趟起始 "+fmt(r.startMileage)+" km"});
+    } else if(r.startMileage>prev.endMileage){
+      checks.push({state:"bad",text:"与上一趟断档 "+fmt(r.startMileage-prev.endMileage)+" km · 上一趟终止 "+
+        fmt(prev.endMileage)+" km，本趟起始 "+fmt(r.startMileage)+" km，中间差 "+
+        fmt(r.startMileage-prev.endMileage)+" km"});
+    } else {
+      checks.push({state:"bad",text:"与上一趟重叠 "+fmt(prev.endMileage-r.startMileage)+" km · 上一趟终止 "+
+        fmt(prev.endMileage)+" km，本趟起始 "+fmt(r.startMileage)+" km，本趟起始少 "+
+        fmt(prev.endMileage-r.startMileage)+" km"});
+    }
+  }
+  if(r.endMileage==null){
+    checks.push({state:"pending",text:"终止里程待补，补上后与下一趟核对"+
+      (next && next.startMileage!=null ? "（下一趟起始 "+fmt(next.startMileage)+" km）" : "")});
+  } else if(next){
+    if(next.startMileage==null){
+      checks.push({state:"pending",text:"下一趟起始里程未填，暂不能与本趟终止 "+fmt(r.endMileage)+" km 核对"});
+    } else if(r.endMileage===next.startMileage){
+      checks.push({state:"ok",text:"本趟终止 "+fmt(r.endMileage)+" km = 下一趟起始 "+fmt(next.startMileage)+" km"});
+    } else if(next.startMileage>r.endMileage){
+      checks.push({state:"bad",text:"与下一趟断档 "+fmt(next.startMileage-r.endMileage)+" km · 本趟终止 "+
+        fmt(r.endMileage)+" km，下一趟起始 "+fmt(next.startMileage)+" km，中间差 "+
+        fmt(next.startMileage-r.endMileage)+" km"});
+    } else {
+      checks.push({state:"bad",text:"与下一趟重叠 "+fmt(r.endMileage-next.startMileage)+" km · 本趟终止 "+
+        fmt(r.endMileage)+" km，下一趟起始 "+fmt(next.startMileage)+" km，下一趟起始少 "+
+        fmt(r.endMileage-next.startMileage)+" km"});
+    }
+  }
+  if(!checks.length){
+    return line("pending","里程待核 · 本月这辆车只有这一趟，暂无上一趟、下一趟可核对");
+  }
+  var hasBad = checks.some(function(c){ return c.state==="bad"; });
+  var hasPending = checks.some(function(c){ return c.state==="pending"; });
+  if(!hasBad && !hasPending){
+    return line("ok","✓ 里程对得上"+
+      '<span class="detail">'+checks.map(function(c){ return c.text; }).join("；")+"</span>");
+  }
+  return checks.map(function(c){
+    var prefix = c.state==="ok" ? "✓ " : (c.state==="bad" ? "✕ " : "");
+    return line(c.state, prefix+c.text);
+  }).join("");
+}
+function openDetail(r){
+  var st=status(r);
+  var html='<div class="grab"></div><button class="close" id="closeBtn" aria-label="关闭">✕</button>'+
+    "<h2>"+esc(r.destination||"待填写记录")+"</h2>"+
+    '<div class="sub">序号 '+r.seq+(r.docNo?" · "+esc(r.docNo):"")+" · "+st[0]+"</div>"+
+    '<dl class="kv">'+
+    kv("用车日期",r.useDate)+kv("还车时间",r.returnDate)+
+    kv("车牌号",r.plate)+kv("驾驶人",r.driver)+
+    kv("用车人/请车人",r.requester)+kv("签字确认",r.signConfirm)+
+    kv("用车部门",r.department)+kv("用车事由",r.reason)+
+    kv("起始里程",r.startMileage==null?null:fmt(r.startMileage)+" km")+
+    kv("终止里程",r.endMileage==null?null:fmt(r.endMileage)+" km")+
+    kv("使用里程",r.usedMileage?fmt(r.usedMileage)+" km":null)+
+    kvHtml("里程验算",mileageCheckHtml(r))+
+    kv("乘车人数",r.passengerCount==null?null:r.passengerCount+" 人")+
+    kv("乘车人",r.passengers)+
+    kv("OA审批完成",r.oaDate)+kv("记录本时间",r.recordDate)+
+    (r.note ? kv("其他备注",r.note) : "")+
+    "</dl>";
+  if(r.fuelLiters!=null || r.fuelPlace){
+    html+='<div class="sect">加油情况</div><dl class="kv">'+
+      kv("类型",r.fuelType)+kv("加油日期",r.fuelDate)+kv("加油地点",r.fuelPlace)+
+      kv("加油量",r.fuelLiters==null?null:r.fuelLiters+" L")+
+      kv("金额",r.fuelAmount==null?null:"¥"+Number(r.fuelAmount).toFixed(2))+
+      kv("是否油卡",r.fuelCard)+
+      kv("卡片余额",r.fuelCardBalance==null?null:"¥"+Number(r.fuelCardBalance).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2}))+
+      kv("是否单独加油",r.fuelSolo)+"</dl>";
+  }
+  sheet.innerHTML=html;
+  mask.classList.add("open");
+  document.body.style.overflow="hidden";
+  document.getElementById("closeBtn").addEventListener("click",closeDetail);
+}
+function closeDetail(){ mask.classList.remove("open"); document.body.style.overflow=""; }
+mask.addEventListener("click",function(e){ if(e.target===mask) closeDetail(); });
+document.addEventListener("keydown",function(e){ if(e.key==="Escape") closeDetail(); });
+document.getElementById("list").addEventListener("click",function(e){
+  var b=e.target.closest("[data-seq]"); if(!b) return;
+  var seq=Number(b.getAttribute("data-seq"));
+  var r=ROWS.filter(function(x){ return x.seq===seq; })[0];
+  if(r) openDetail(r);
+});
+/* 出差次数：目的地在天津以外（河北、北京、沧州、黄骅、海兴、南大港、孟村等地）计 1 次；
+   天津市内各区、滨海新区、塘沽、宝坻、东丽、西青等不算。含已排定的待出行记录。 */
+var OUTSIDE = /河北|北京|沧州|黄骅|海兴|南大港|孟村|山东|唐山|廊坊|石家庄|保定|秦皇岛|承德|张家口|邯郸|邢台|衡水|济南|德州|滨州|东营/;
+function isTrip(r){ return !!(r.driver && r.destination && OUTSIDE.test(r.destination)); }
+function fmtDate(d){
+  return d ? Number(d.slice(5,7))+"月"+Number(d.slice(8,10))+"日" : "日期未定";
+}
+(function renderTrips(){
+  var byDriver = {};
+  uniq("driver").forEach(function(name){ byDriver[name]=[]; });
+  ROWS.filter(isTrip).forEach(function(r){ byDriver[r.driver].push(r); });
+  var people = Object.keys(byDriver).map(function(name){
+    var trips = byDriver[name].slice().sort(function(a,b){
+      var da=effDate(a)||"", db=effDate(b)||"";
+      return da===db ? a.seq-b.seq : (da<db?-1:1);
+    });
+    return { name:name, trips:trips };
+  }).sort(function(a,b){
+    return b.trips.length-a.trips.length || a.name.localeCompare(b.name,"zh-CN");
+  });
+  var total = people.reduce(function(s,p){ return s+p.trips.length; },0);
+  var max = people.length ? people[0].trips.length : 0;
+  document.getElementById("tripNote").innerHTML =
+    "本月共出差 <b>"+total+" 次</b>，按驾驶人统计。目的地在天津以外计 1 次，市内用车不算。点驾驶人看具体记录，点记录看详情。";
+  document.getElementById("tripRanking").innerHTML = people.map(function(p,i){
+    var rows = p.trips.map(function(r){
+      var st=status(r);
+      var meta=[];
+      if(r.docNo) meta.push("单号 "+esc(r.docNo));
+      if(r.plate) meta.push(esc(r.plate));
+      if(r.usedMileage) meta.push(fmt(r.usedMileage)+" km");
+      return '<button class="trip-row" data-trip-seq="'+r.seq+'">'+
+        '<span class="trip-date">'+fmtDate(effDate(r))+'</span>'+
+        '<span class="trip-main"><span class="trip-dest" style="display:block">'+esc(r.destination)+'</span>'+
+        '<span class="trip-meta" style="display:block">'+meta.join(" · ")+'</span></span>'+
+        (st[1]==="done" ? "" : '<span class="badge '+st[1]+'">'+st[0]+'</span>')+
+        '</button>';
+    }).join("");
+    if(!rows) rows = '<p class="trip-note" style="margin:8px 2px">本月暂无出差记录。</p>';
+    return '<div class="person'+(i===0?" open":"")+'">'+
+      '<button class="person-head" aria-expanded="'+(i===0?"true":"false")+'">'+
+        '<span class="rank">'+(i+1)+'</span>'+
+        '<span class="person-main"><span class="person-name">'+esc(p.name)+'</span>'+
+        '<span class="bar" style="display:block"><i style="width:'+(max?Math.round(p.trips.length/max*100):0)+'%"></i></span></span>'+
+        '<span class="trip-count"><b>'+p.trips.length+'</b><span>次</span></span>'+
+        '<span class="chev">›</span></button>'+
+      '<div class="trip-list">'+rows+'</div></div>';
+  }).join("");
+  document.getElementById("tripRanking").addEventListener("click",function(e){
+    var tripBtn = e.target.closest("[data-trip-seq]");
+    if(tripBtn){
+      var seq=Number(tripBtn.getAttribute("data-trip-seq"));
+      var r=ROWS.filter(function(x){ return x.seq===seq; })[0];
+      if(r) openDetail(r);
+      return;
+    }
+    var head = e.target.closest(".person-head"); if(!head) return;
+    var person = head.parentElement;
+    var open = person.classList.toggle("open");
+    head.setAttribute("aria-expanded", open?"true":"false");
+  });
+})();
+
+/* 加油统计：按台账已登记的加油记录自动汇总，新增加油记录后自动更新 */
+(function renderFuel(){
+  var fuel = ROWS.filter(function(r){ return r.fuelLiters!=null || r.fuelAmount!=null; });
+  var totalLiters = fuel.reduce(function(s,r){ return s+(r.fuelLiters||0); },0);
+  var totalAmount = fuel.reduce(function(s,r){ return s+(r.fuelAmount||0); },0);
+  var avgPrice = totalLiters ? totalAmount/totalLiters : 0;
+  function money(n){ return "¥"+Number(n).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  /* 卡片余额验算：同车紧挨着的上一条加油记录有余额时，
+     上条余额 − 本次实收金额 应等于本次卡片余额。
+     中间隔着没填余额的加油记录时不验算，避免误报。按分计算，避免小数误差。 */
+  var balanceChecks = {};
+  (function(){
+    var byPlate = {};
+    fuel.slice().sort(function(a,b){
+      var da=a.fuelDate||effDate(a)||"", db=b.fuelDate||effDate(b)||"";
+      return da===db ? a.seq-b.seq : (da<db?-1:1);
+    }).forEach(function(r){
+      if(!r.plate) return;
+      var prev = byPlate[r.plate];
+      if(prev && prev.fuelCardBalance!=null && r.fuelCardBalance!=null && r.fuelAmount!=null){
+        var expectedCents = Math.round(prev.fuelCardBalance*100) - Math.round(r.fuelAmount*100);
+        var diffCents = Math.round(r.fuelCardBalance*100) - expectedCents;
+        balanceChecks[r.seq] = {
+          prevBalance: prev.fuelCardBalance,
+          expected: expectedCents/100,
+          diff: diffCents/100
+        };
+      }
+      byPlate[r.plate] = r;
+    });
+  })();
+  document.getElementById("fuelNote").innerHTML =
+    "本月共加油 <b>"+fuel.length+" 次</b>，合计 <b>"+totalLiters.toFixed(2)+" L</b>、<b>"+money(totalAmount)+
+    "</b>，平均油价 <b>¥"+avgPrice.toFixed(2)+"/L</b>。按台账已登记的加油记录统计，点车牌号看这辆车的每条加油明细，点明细看对应台账记录。"+
+    "有卡片余额的记录会自动和同车上一条余额验算；中间隔着没填余额的加油时不验算。";
+  document.getElementById("fuelSummary").innerHTML =
+    '<div class="fuel-card"><b>'+fuel.length+'<small>次</small></b><span>加油次数</span></div>'+
+    '<div class="fuel-card"><b>'+totalLiters.toFixed(1)+'<small>L</small></b><span>加油总量</span></div>'+
+    '<div class="fuel-card"><b>'+money(totalAmount)+'</b><span>加油总金额</span></div>'+
+    '<div class="fuel-card"><b>¥'+avgPrice.toFixed(2)+'<small>/L</small></b><span>平均油价</span></div>';
+  function groupBy(key, fallback){
+    var map={};
+    fuel.forEach(function(r){
+      var name=r[key]||fallback;
+      if(!map[name]) map[name]={ name:name, count:0, liters:0, amount:0, rows:[] };
+      map[name].count++; map[name].liters+=(r.fuelLiters||0); map[name].amount+=(r.fuelAmount||0);
+      map[name].rows.push(r);
+    });
+    return Object.keys(map).map(function(k){ return map[k]; })
+      .sort(function(a,b){ return b.amount-a.amount || b.liters-a.liters; });
+  }
+  function groupHtml(groups){
+    var max = groups.length ? groups[0].amount : 0;
+    if(!groups.length) return '<p class="trip-note" style="margin:10px 2px">本月暂无加油记录。</p>';
+    return groups.map(function(g){
+      var pct = totalAmount ? Math.round(g.amount/totalAmount*100) : 0;
+      return '<div class="fuel-g-row">'+
+        '<span class="fuel-g-main"><span class="fuel-g-name" style="display:block">'+esc(g.name)+'</span>'+
+        '<span class="bar" style="display:block"><i style="width:'+(max?Math.round(g.amount/max*100):0)+'%"></i></span>'+
+        '<span class="fuel-g-sub" style="display:block">加油 '+g.count+' 次 · 占总金额 '+pct+'%</span></span>'+
+        '<span class="fuel-g-val"><b>'+money(g.amount)+'</b><span>'+g.liters.toFixed(2)+' L</span></span>'+
+        '</div>';
+    }).join("");
+  }
+  function fuelRowHtml(r, showPlate){
+    var meta=[];
+    if(showPlate && r.plate) meta.push(esc(r.plate));
+    if(r.driver) meta.push(esc(r.driver));
+    if(r.fuelCard==="是") meta.push("油卡");
+    if(r.fuelCardBalance!=null) meta.push("卡片余额 "+money(r.fuelCardBalance));
+    if(r.fuelLiters && r.fuelAmount) meta.push("¥"+(r.fuelAmount/r.fuelLiters).toFixed(2)+"/L");
+    meta.push("单号 "+esc(r.docNo));
+    var check = balanceChecks[r.seq], checkHtml = "";
+    if(check){
+      checkHtml = check.diff===0
+        ? '<span class="balance-check ok">✓ 余额对得上 · '+money(check.prevBalance)+" − "+money(r.fuelAmount)+" = "+money(r.fuelCardBalance)+'</span>'
+        : '<span class="balance-check bad">余额对不上 · 应为 '+money(check.expected)+"，实际 "+money(r.fuelCardBalance)+
+          "，差 "+money(Math.abs(check.diff))+(check.diff>0?"（比应有余额多）":"（比应有余额少）")+'</span>';
+    }
+    return '<button class="fuel-row" data-fuel-seq="'+r.seq+'">'+
+      '<span class="trip-date">'+fmtDate(r.fuelDate||effDate(r))+'</span>'+
+      '<span class="trip-main"><span class="trip-dest" style="display:block">'+esc(r.fuelPlace||"加油地点未填")+'</span>'+
+      '<span class="trip-meta" style="display:block">'+meta.join(" · ")+'</span>'+checkHtml+'</span>'+
+      '<span class="fuel-val"><b>'+(r.fuelAmount==null?"—":money(r.fuelAmount))+'</b>'+
+      '<span>'+(r.fuelLiters==null?"—":Number(r.fuelLiters).toFixed(2)+" L")+'</span></span>'+
+      '</button>';
+  }
+  function byFuelDateDesc(a,b){
+    var da=a.fuelDate||effDate(a)||"", db=b.fuelDate||effDate(b)||"";
+    return da===db ? b.seq-a.seq : (da<db?1:-1);
+  }
+  /* 按车辆：点车牌号展开这辆车的每条加油明细，再点明细看对应台账记录 */
+  var plateGroups = groupBy("plate","车牌未定");
+  var plateMax = plateGroups.length ? plateGroups[0].amount : 0;
+  document.getElementById("fuelByPlate").innerHTML = plateGroups.length ? plateGroups.map(function(g,i){
+    var pct = totalAmount ? Math.round(g.amount/totalAmount*100) : 0;
+    var rows = g.rows.slice().sort(byFuelDateDesc).map(function(r){ return fuelRowHtml(r,false); }).join("");
+    return '<div class="fuel-plate'+(i===0?" open":"")+'">'+
+      '<button class="fuel-plate-head" aria-expanded="'+(i===0?"true":"false")+'" aria-label="查看 '+esc(g.name)+' 的加油明细">'+
+        '<span class="fuel-plate-main">'+
+          '<span class="fuel-plate-top"><span class="plate'+(g.name==="车牌未定"?" none":"")+'">'+esc(g.name)+'</span></span>'+
+          '<span class="bar" style="display:block"><i style="width:'+(plateMax?Math.round(g.amount/plateMax*100):0)+'%"></i></span>'+
+          '<span class="fuel-plate-sub" style="display:block">加油 '+g.count+' 次 · 占总金额 '+pct+'%</span>'+
+        '</span>'+
+        '<span class="fuel-plate-val"><b>'+money(g.amount)+'</b><span>'+g.liters.toFixed(2)+' L</span></span>'+
+        '<span class="chev">›</span></button>'+
+      '<div class="fuel-plate-list">'+rows+'</div></div>';
+  }).join("") : '<div class="fuel-group"><p class="trip-note" style="margin:10px 2px">本月暂无加油记录。</p></div>';
+  document.getElementById("fuelByPlate").addEventListener("click",function(e){
+    var detailBtn = e.target.closest("[data-fuel-seq]");
+    if(detailBtn){
+      var seq=Number(detailBtn.getAttribute("data-fuel-seq"));
+      var r=ROWS.filter(function(x){ return x.seq===seq; })[0];
+      if(r) openDetail(r);
+      return;
+    }
+    var head = e.target.closest(".fuel-plate-head"); if(!head) return;
+    var plateCard = head.parentElement;
+    var open = plateCard.classList.toggle("open");
+    head.setAttribute("aria-expanded", open?"true":"false");
+  });
+  document.getElementById("fuelByPlace").innerHTML = groupHtml(groupBy("fuelPlace","地点未填"));
+  var detail = fuel.slice().sort(byFuelDateDesc);
+  document.getElementById("fuelList").innerHTML = detail.length ? detail.map(function(r){
+    return fuelRowHtml(r,true);
+  }).join("") : '<p class="trip-note" style="margin:10px 2px">本月暂无加油记录。</p>';
+  document.getElementById("fuelList").addEventListener("click",function(e){
+    var b=e.target.closest("[data-fuel-seq]"); if(!b) return;
+    var seq=Number(b.getAttribute("data-fuel-seq"));
+    var r=ROWS.filter(function(x){ return x.seq===seq; })[0];
+    if(r) openDetail(r);
+  });
+})();
+
+/* 页签切换 */
+(function(){
+  var tabs={ ledger:document.getElementById("tabLedger"), trip:document.getElementById("tabTrip"),
+             fuel:document.getElementById("tabFuel") };
+  var views={ ledger:document.getElementById("ledgerView"), trip:document.getElementById("tripView"),
+              fuel:document.getElementById("fuelView") };
+  function show(name){
+    Object.keys(tabs).forEach(function(k){
+      tabs[k].classList.toggle("on",k===name);
+      tabs[k].setAttribute("aria-selected",k===name);
+      views[k].hidden = k!==name;
+    });
+  }
+  tabs.ledger.addEventListener("click",function(){ show("ledger"); });
+  tabs.trip.addEventListener("click",function(){ show("trip"); });
+  tabs.fuel.addEventListener("click",function(){ show("fuel"); });
+})();
+
+render();
+</script>
+</body>
+</html>
